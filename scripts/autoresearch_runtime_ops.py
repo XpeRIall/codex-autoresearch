@@ -38,6 +38,7 @@ from autoresearch_launch_gate import (
     evaluate_launch_context,
     inspect_process_identity,
     pid_is_alive,
+    process_group_id,
     runtime_process_state,
 )
 from autoresearch_preflight import evaluate_managed_repos_preflight
@@ -68,6 +69,7 @@ HOOK_RESULTS_PATH_ENV = "AUTORESEARCH_HOOK_RESULTS_PATH"
 HOOK_STATE_PATH_ENV = "AUTORESEARCH_HOOK_STATE_PATH"
 HOOK_LAUNCH_PATH_ENV = "AUTORESEARCH_HOOK_LAUNCH_PATH"
 HOOK_RUNTIME_PATH_ENV = "AUTORESEARCH_HOOK_RUNTIME_PATH"
+WINDOWS = os.name == "nt"
 
 
 def _resolve_workspace_relative(base: Path, raw: str | None, default_path: Path) -> Path:
@@ -197,6 +199,61 @@ def build_codex_exec_command(
     repo: Path,
 ) -> list[str]:
     return [codex_bin, "exec", *codex_args, "-C", str(repo), "-"]
+
+
+def detached_popen_kwargs() -> dict[str, Any]:
+    if WINDOWS:
+        return {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)}
+    return {"start_new_session": True}
+
+
+def current_runtime_command() -> list[str]:
+    return [sys.executable, *sys.argv]
+
+
+def runtime_command_text(command: list[str]) -> str:
+    return " ".join(str(part) for part in command)
+
+
+def request_runtime_stop(pid: int | None, pgid: int | None, *, force: bool) -> None:
+    if not isinstance(pid, int) or pid <= 0:
+        return
+    if WINDOWS:
+        command = ["taskkill", "/PID", str(pid), "/T"]
+        if force:
+            command.append("/F")
+        try:
+            completed = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        except FileNotFoundError:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                return
+            return
+        if completed.returncode == 0:
+            return
+        output = " ".join(
+            part.strip()
+            for part in (completed.stdout, completed.stderr)
+            if isinstance(part, str) and part.strip()
+        )
+        lowered = output.lower()
+        if "not found" in lowered or "not running" in lowered:
+            return
+        raise AutoresearchError(output or f"taskkill failed for runtime process {pid}.")
+
+    target_pgid = int(pgid or pid)
+    signum = signal.SIGKILL if force else signal.SIGTERM
+    try:
+        os.killpg(target_pgid, signum)
+    except ProcessLookupError:
+        return
 
 
 def codex_args_for_runtime(
@@ -726,10 +783,10 @@ def start_runtime(args: argparse.Namespace, *, runner_path: Path) -> dict[str, A
         stdout=log_handle,
         stderr=subprocess.STDOUT,
         text=True,
-        start_new_session=True,
+        **detached_popen_kwargs(),
     )
     log_handle.close()
-    pgid = os.getpgid(process.pid)
+    pgid = process_group_id(process.pid)
     identity = inspect_process_identity(process.pid)
     runtime = build_runtime_payload(
         repo=repo,
@@ -848,6 +905,7 @@ def run_runtime(args: argparse.Namespace) -> int:
     runtime = load_runtime_if_exists(runtime_path)
     if runtime is None:
         identity = inspect_process_identity(os.getpid())
+        command = current_runtime_command()
         runtime = build_runtime_payload(
             repo=repo,
             launch_path=launch_path,
@@ -856,13 +914,15 @@ def run_runtime(args: argparse.Namespace) -> int:
             log_path=log_path,
             status="running",
             pid=os.getpid(),
-            pgid=os.getpgid(0),
-            command=[],
+            pgid=process_group_id(os.getpid()),
+            command=command,
             process_started_at=(
                 str(identity["started_at"]) if identity is not None and "started_at" in identity else None
             ),
             process_command=(
-                str(identity["command"]) if identity is not None and "command" in identity else None
+                str(identity["command"])
+                if identity is not None and "command" in identity
+                else runtime_command_text(command)
             ),
         )
         persist_runtime(runtime_path, runtime)
@@ -1114,18 +1174,46 @@ def stop_runtime(args: argparse.Namespace) -> dict[str, Any]:
 
     if bool(runtime_state["alive"]) and bool(runtime_state["matches"]):
         try:
-            os.killpg(int(pgid), signal.SIGTERM)
-        except ProcessLookupError:
-            pass
+            request_runtime_stop(pid, int(pgid) if isinstance(pgid, int) else None, force=False)
+        except (AutoresearchError, ProcessLookupError) as exc:
+            error = str(exc)
+            runtime["status"] = "needs_human"
+            runtime["terminal_reason"] = "stop_failed"
+            runtime["last_decision"] = "needs_human"
+            runtime["last_reason"] = "stop_failed"
+            runtime["last_error"] = error
+            persist_runtime(runtime_path, runtime)
+            return {
+                "status": "needs_human",
+                "runtime_path": str(runtime_path),
+                "pid": pid,
+                "pgid": pgid,
+                "reason": "stop_failed",
+                "error": error,
+            }
         stopped_after_term = wait_for_process_exit(pid, timeout=args.grace_seconds)
         if not stopped_after_term:
             try:
-                os.killpg(int(pgid), signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+                request_runtime_stop(pid, int(pgid) if isinstance(pgid, int) else None, force=True)
+            except (AutoresearchError, ProcessLookupError) as exc:
+                error = str(exc)
+                runtime["status"] = "needs_human"
+                runtime["terminal_reason"] = "stop_failed"
+                runtime["last_decision"] = "needs_human"
+                runtime["last_reason"] = "stop_failed"
+                runtime["last_error"] = error
+                persist_runtime(runtime_path, runtime)
+                return {
+                    "status": "needs_human",
+                    "runtime_path": str(runtime_path),
+                    "pid": pid,
+                    "pgid": pgid,
+                    "reason": "stop_failed",
+                    "error": error,
+                }
             stopped_after_kill = wait_for_process_exit(pid, timeout=STOP_KILL_WAIT_SECONDS)
             if not stopped_after_kill:
-                error = f"Runtime process {pid} remained alive after SIGKILL."
+                error = f"Runtime process {pid} remained alive after forced stop."
                 runtime["status"] = "needs_human"
                 runtime["terminal_reason"] = "stop_failed"
                 runtime["last_decision"] = "needs_human"

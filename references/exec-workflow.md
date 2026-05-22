@@ -25,7 +25,7 @@ All fields must be provided at invocation time. There is no wizard fallback.
 | Verify | yes | prompt or env `AUTORESEARCH_VERIFY` |
 | Guard | no | prompt or env `AUTORESEARCH_GUARD` |
 | Iterations | yes (always bounded) | prompt or env `AUTORESEARCH_ITERATIONS` |
-| Execution policy | no | prompt or env `AUTORESEARCH_EXECUTION_POLICY` (`danger_full_access` by default) |
+| Execution policy | no | prompt or env `AUTORESEARCH_EXECUTION_POLICY` (`workspace_write` by default) |
 | Verify format | no | prompt or env `AUTORESEARCH_VERIFY_FORMAT` (`scalar` or `metrics_json`, default `scalar`) |
 | Primary metric key | no | prompt or env `AUTORESEARCH_PRIMARY_METRIC_KEY` (defaults to the metric name; set it explicitly for `metrics_json` when the JSON key differs) |
 | Acceptance criteria | no | prompt or env `AUTORESEARCH_ACCEPTANCE_CRITERIA` (JSON list of `{metric_key, operator, target}`) |
@@ -35,7 +35,7 @@ If any required field is missing, exit immediately with code 2 and a JSON error.
 
 In Codex CLI, `codex exec` accepts a prompt. Do not assume a skill-specific `--skill` flag exists; invoke the skill in the prompt itself.
 
-Before using `codex exec` in CI, configure Codex CLI authentication outside the skill itself. In controlled automation environments, this skill assumes `danger_full_access` by default, so prefer `codex exec --dangerously-bypass-approvals-and-sandbox ...` unless you intentionally want to test the sandboxed `workspace_write` path. For programmatic runs, API key authentication is the preferred option.
+Before using `codex exec` in CI, configure Codex CLI authentication outside the skill itself. This skill assumes `workspace_write` by default. Use `danger_full_access` only when the automation is isolated and explicitly configured for it. For programmatic runs, API key authentication is the preferred option.
 
 ## Behavior Differences from Interactive Mode
 
@@ -48,9 +48,9 @@ Before using `codex exec` in CI, configure Codex CLI authentication outside the 
 | Web search | available | disabled by default |
 | Parallel | user opt-in | disabled by default |
 | Lessons | read + write | read only (do not write in CI) |
-| JSON state | `autoresearch-results/state.json` | scratch-only under `/tmp`, removed by the exec workflow before exit |
+| JSON state | `autoresearch-results/state.json` | scratch-only under the platform temp directory, removed by the exec workflow before exit |
 | Session resume | full | disabled (fresh start; prior JSON/TSV renamed to `.prev`) |
-| Execution policy | chosen during launch | `danger_full_access` by default, `workspace_write` only when explicitly requested |
+| Execution policy | chosen during launch | `workspace_write` by default, `danger_full_access` only when explicitly requested |
 
 ## Mandatory Run Order
 
@@ -162,7 +162,7 @@ Exec mode always starts fresh:
 When using the bundled helper scripts in exec mode:
 Here `<skill-root>` is the directory containing the loaded `SKILL.md`. In the common repo-local install this is usually `.agents/skills/codex-autoresearch`.
 
-- `python3 <skill-root>/scripts/autoresearch_init_run.py --repo <primary_repo> --workspace-root <workspace_root> --mode exec ...` defaults its JSON state to a deterministic scratch file under `/tmp/codex-autoresearch-exec/...`.
+- `python3 <skill-root>/scripts/autoresearch_init_run.py --repo <primary_repo> --workspace-root <workspace_root> --mode exec ...` defaults its JSON state to a deterministic scratch file under `<platform-temp>/codex-autoresearch-exec/...`; set `AUTORESEARCH_EXEC_SCRATCH_ROOT` to override it.
 - In that default helper flow, do not manually rename old `autoresearch-results/results.tsv` or `autoresearch-results/state.json` first. `autoresearch_init_run.py` performs the fresh-start archival it owns.
 - The initialized `autoresearch-results/results.tsv` header includes `# mode: exec`, so `autoresearch_resume_check.py` can rediscover the matching scratch state without a manual `--state-path`.
 - `python3 <skill-root>/scripts/autoresearch_record_iteration.py ...` and `python3 <skill-root>/scripts/autoresearch_select_parallel_batch.py ...` automatically reuse that scratch state when the workspace JSON state file is absent.

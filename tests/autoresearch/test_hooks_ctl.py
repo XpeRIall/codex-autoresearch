@@ -223,14 +223,14 @@ class AutoresearchHooksCtlTest(AutoresearchScriptsTestBase):
             self.assertTrue(status["startup_tip_needed"])
             self.assertIn("goals_not_enabled", status["startup_tip_reasons"])
             self.assertNotIn("hooks_not_enabled", status["startup_tip_reasons"])
-            self.assertIn("full_access_not_enabled", status["startup_tip_reasons"])
+            self.assertNotIn("full_access_not_enabled", status["startup_tip_reasons"])
             self.assertIn("goals_feature", status["persistent_setup_missing"])
             self.assertNotIn("hooks_feature", status["persistent_setup_missing"])
             self.assertIn("session_start_hook", status["persistent_setup_missing"])
             self.assertIn("stop_hook", status["persistent_setup_missing"])
             self.assertEqual(
                 status["recommended_launch_command"],
-                "codex --enable goals --enable hooks --dangerously-bypass-approvals-and-sandbox",
+                "codex --enable goals --enable hooks",
             )
 
     def test_status_treats_current_launch_flags_as_session_ready(self) -> None:

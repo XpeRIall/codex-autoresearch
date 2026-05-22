@@ -8,6 +8,10 @@ This is the thin execution guide for active runtime work. Load `autonomous-loop-
 
 Iterate toward a measurable outcome by making one focused change, verifying mechanically, deciding keep or discard, logging the result, and repeating.
 
+## Controlled Comparisons
+
+For any controlled comparison, benchmark, evaluator study, A/B harness, or counterfactual experiment, treat the metric as an observation target rather than an optimization target. Do not change prompts, evaluators, task data, success criteria, task packs, scoring, or selection rules after seeing arm outcomes. If the run is meant to unblock the comparison harness, scope each iteration to objective blocker fixes only: instrumentation, replay linkage, path/runtime setup, serialization, and other predeclared harness defects. Stop as blocked if improving the measured outcome would require changing the experiment design.
+
 ## Before Launch
 
 - Use `interaction-wizard.md` for every new interactive launch.

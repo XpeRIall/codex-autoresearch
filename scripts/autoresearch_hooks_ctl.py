@@ -31,9 +31,7 @@ CONTEXT_SCRIPT_NAME = "autoresearch_hook_context.py"
 MANIFEST_FILE_NAME = "manifest.json"
 SESSION_STATUS_MESSAGE = "codex-autoresearch SessionStart hook"
 STOP_STATUS_MESSAGE = "codex-autoresearch Stop hook"
-RECOMMENDED_LAUNCH_COMMAND = (
-    "codex --enable goals --enable hooks --dangerously-bypass-approvals-and-sandbox"
-)
+RECOMMENDED_LAUNCH_COMMAND = "codex --enable goals --enable hooks"
 SESSION_TIMEOUT_SECONDS = 5
 STOP_TIMEOUT_SECONDS = 10
 HOOK_TRUST_BLOCK_BEGIN = "# BEGIN codex-autoresearch hook trust"
@@ -831,8 +829,6 @@ def status() -> dict[str, Any]:
         startup_tip_reasons.append("goals_not_enabled")
     if not current_hooks_feature_enabled:
         startup_tip_reasons.append("hooks_not_enabled")
-    if not current_full_access:
-        startup_tip_reasons.append("full_access_not_enabled")
 
     return {
         "supported": os.name != "nt",
