@@ -58,7 +58,7 @@ def add_manifest_args(parser: argparse.ArgumentParser) -> None:
         "--execution-policy",
         choices=EXECUTION_POLICY_CHOICES,
         default=DEFAULT_EXECUTION_POLICY,
-        help="How nested Codex sessions should execute. Defaults to danger_full_access.",
+        help="How nested Codex sessions should execute. Defaults to workspace_write.",
     )
     parser.add_argument("--iterations", type=int)
     parser.add_argument("--run-tag")

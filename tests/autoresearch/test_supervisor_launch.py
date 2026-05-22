@@ -1290,9 +1290,10 @@ class AutoresearchSupervisorLaunchTest(AutoresearchScriptsTestBase):
                 )
             )
             self.assertIn("Results path:", prompt)
-            self.assertIn("autoresearch-results/results.tsv", prompt)
+            self.assertIn("autoresearch-results", prompt)
+            self.assertIn("results.tsv", prompt)
             self.assertIn("State path:", prompt)
-            self.assertIn("autoresearch-results/state.json", prompt)
+            self.assertIn("state.json", prompt)
 
     def test_resume_prompt_accepts_repo_as_primary_entrypoint(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1367,7 +1368,7 @@ class AutoresearchSupervisorLaunchTest(AutoresearchScriptsTestBase):
             manifest = json.loads(Path(str(launch["launch_path"])).read_text(encoding="utf-8"))
             self.assertEqual(manifest["config"]["session_mode"], "background")
             self.assertEqual(manifest["config"]["scope"], "src/**/*.py")
-            self.assertEqual(manifest["config"]["execution_policy"], "danger_full_access")
+            self.assertEqual(manifest["config"]["execution_policy"], "workspace_write")
             self.assertEqual(
                 manifest["config"]["repos"],
                 [

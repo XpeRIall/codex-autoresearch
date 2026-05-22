@@ -6,6 +6,8 @@ import os
 import re
 import shlex
 import shutil
+import sys
+import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -21,8 +23,23 @@ HEADER = [
     "status",
     "description",
 ]
+
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 SESSION_MODE_CHOICES = ("foreground", "background")
-EXEC_SCRATCH_ROOT = Path("/tmp/codex-autoresearch-exec")
+
+
+def default_exec_scratch_root() -> Path:
+    configured = os.environ.get("AUTORESEARCH_EXEC_SCRATCH_ROOT")
+    if configured:
+        return Path(configured).expanduser()
+    return Path(tempfile.gettempdir()) / "codex-autoresearch-exec"
+
+
+EXEC_SCRATCH_ROOT = default_exec_scratch_root()
 ARTIFACT_DIR_NAME = "autoresearch-results"
 RESULTS_FILE_NAME = "results.tsv"
 STATE_FILE_NAME = "state.json"

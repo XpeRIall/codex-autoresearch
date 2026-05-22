@@ -24,10 +24,10 @@ Verify: open Codex in the target repo, type `$`, confirm `codex-autoresearch` ap
 See [INSTALL.md](INSTALL.md) for skill installer, manual copy, user-scope, and live-development options.
 
 > [!IMPORTANT]
-> For the smoothest foreground and background experience, start Codex with Goals, hooks, and Full Access:
+> For the smoothest foreground and background experience, start Codex with Goals and hooks:
 >
 > ```bash
-> codex --enable goals --enable hooks --dangerously-bypass-approvals-and-sandbox
+> codex --enable goals --enable hooks
 > ```
 >
 > Use this before starting autoresearch for the smoothest foreground and background experience.
@@ -595,8 +595,7 @@ Use `$codex-autoresearch` for interactive runs.
    Script-level entrypoints represent this with repeated `--companion-repo-scope PATH=SCOPE` flags.
    The TSV `commit` column remains the primary repo commit; companion-repo commit provenance lives in `autoresearch-results/state.json`.
 12. Each background runtime cycle launches a non-interactive `codex exec` session with the runtime prompt supplied on stdin.
-   Background launch manifests default to `danger_full_access`, so detached sessions run with `--dangerously-bypass-approvals-and-sandbox` unless you explicitly choose the sandboxed `workspace_write` path.
-   Start background runs from a trusted Full Access Codex session.
+   Background launch manifests default to `workspace_write`, so detached sessions run with `--sandbox workspace-write` and the confirmed workspace root added. Choose `danger_full_access` only from an isolated trusted worktree/session.
 13. Before each background detached session or relaunch, the runtime controller runs `autoresearch_health_check.py` and `autoresearch_commit_gate.py` so integrity and scope safety are enforced at the control-plane boundary across all managed repos.
 14. If background `codex exec` itself cannot be launched, the runtime moves to `needs_human` instead of silently looking idle.
 15. If an explicit stop request cannot actually terminate the detached runner, the runtime also moves to `needs_human` instead of pretending the run is fully stopped.
@@ -652,7 +651,7 @@ Differences from interactive mode:
 - Reads lessons if available, but does not write them
 - Exit codes: 0 = improved, 1 = no improvement, 2 = hard blocker
 
-Before using `codex exec` in CI, configure Codex CLI authentication in advance. In controlled automation environments, prefer `codex exec --dangerously-bypass-approvals-and-sandbox ...` so the verify command has the same full-access behavior as the managed runtime. For programmatic runs, API key authentication is the preferred option.
+Before using `codex exec` in CI, configure Codex CLI authentication in advance. The managed runtime defaults to `workspace_write`; use `danger_full_access` only when the automation is isolated and explicitly configured for it. For programmatic runs, API key authentication is the preferred option.
 
 When the bundled helper scripts drive `Mode: exec`, do not manually rename old artifacts first. Let `autoresearch_init_run.py --repo <primary_repo> --workspace-root <workspace_root> --mode exec ...` perform its fresh-start archival, and keep `autoresearch_exec_state.py --cleanup` as the final serial helper step after the last `autoresearch_record_iteration.py` / `autoresearch_select_parallel_batch.py` call.
 

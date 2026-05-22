@@ -84,7 +84,7 @@ Here `<skill-root>` is the directory containing the loaded `SKILL.md`. In the co
 Bundled helpers expose `--force` only as an internal maintenance override for tests or deliberate manual recovery. Normal skill flow should prefer explicit fresh-start archival instead of using `--force` to bypass legacy-layout or existing-artifact protection.
 
 Exec-mode exception:
-- Let the helper scripts use their scratch JSON state under `/tmp/codex-autoresearch-exec/...`.
+- Let the helper scripts use their scratch JSON state under the platform temp directory, defaulting to `<temp>/codex-autoresearch-exec/...` unless `AUTORESEARCH_EXEC_SCRATCH_ROOT` is set.
 - Clean that scratch state before exit with `python3 <skill-root>/scripts/autoresearch_exec_state.py --cleanup`.
 
 ### Environment Probe
@@ -113,7 +113,7 @@ Do not silently infer every field and start iterating. The user should approve t
 - Foreground stays in the same Codex session, uses the official Codex goal as the thread-level continuation anchor when goal tools are available, and calls the shared helper scripts directly.
 - Background calls `autoresearch_runtime_ctl.py launch --repo <primary_repo> --workspace-root <workspace_root>` so the confirmed launch manifest and detached runtime are created in one script-level handoff. Do not create or update official Codex goals for background runs.
 - The launch manifest may describe either a single primary repo or a primary repo plus companion repos with separate scopes.
-- Background runtime cycles launch non-interactive `codex exec` sessions with the generated runtime prompt supplied on stdin. Launch manifests default to `danger_full_access`, so detached sessions normally run with `--dangerously-bypass-approvals-and-sandbox` unless the caller explicitly opts into sandboxed `workspace_write`.
+- Background runtime cycles launch non-interactive `codex exec` sessions with the generated runtime prompt supplied on stdin. Launch manifests default to `workspace_write`, so detached sessions run with `--sandbox workspace-write` and the confirmed workspace root added. Use `danger_full_access` only when the caller explicitly chooses it from an isolated trusted worktree/session.
 - If background `codex exec` cannot be launched, or if a stop request cannot actually terminate the detached runner, transition to `needs_human` instead of reporting a misleading idle or stopped state.
 - After launch, do not pause for clarification, confirmation, or permission. If ambiguity appears mid-loop, apply best practices, log the reasoning, and keep iterating.
 

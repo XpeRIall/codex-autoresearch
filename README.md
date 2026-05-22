@@ -35,10 +35,10 @@ Inspired by [Karpathy's autoresearch](https://github.com/karpathy/autoresearch),
 ## Quick Start
 
 > [!IMPORTANT]
-> Start Codex with Goals, hooks, and Full Access enabled:
+> Start Codex with Goals and hooks enabled:
 >
 > ```bash
-> codex --enable goals --enable hooks --dangerously-bypass-approvals-and-sandbox
+> codex --enable goals --enable hooks
 > ```
 >
 > Use this before starting autoresearch for the smoothest foreground and background experience.
@@ -68,7 +68,7 @@ Codex: Starting background run — baseline: 47. Iterating.
 
 Each improvement stacks. Each failure reverts. Everything is logged.
 
-For background runs, start Codex from a trusted **Full Access** session.
+Background runs default nested Codex sessions to `workspace_write`. Use Full Access only when you explicitly choose it from an isolated trusted worktree/session.
 
 See [INSTALL.md](docs/INSTALL.md) for skill installer, manual copy, user-scope, and development symlink options. See [GUIDE.md](docs/GUIDE.md) for the full manual.
 

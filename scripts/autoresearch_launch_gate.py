@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 from datetime import datetime, timezone
 import os
 import subprocess
@@ -26,9 +27,28 @@ from autoresearch_workspace import default_workspace_artifacts, resolve_workspac
 
 
 MISSING_CONTEXT_PREFIX = "No codex-autoresearch context found for repo "
+WINDOWS = os.name == "nt"
+
+
+def windows_pid_is_alive(pid: int) -> bool:
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    process_query_limited_information = 0x1000
+    still_active = 259
+    handle = kernel32.OpenProcess(process_query_limited_information, False, int(pid))
+    if not handle:
+        return ctypes.get_last_error() == 5
+    try:
+        exit_code = ctypes.c_ulong()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+            return True
+        return exit_code.value == still_active
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def pid_is_zombie(pid: int) -> bool:
+    if WINDOWS:
+        return False
     try:
         completed = subprocess.run(
             ["ps", "-p", str(pid), "-o", "stat="],
@@ -46,6 +66,8 @@ def pid_is_zombie(pid: int) -> bool:
 def pid_is_alive(pid: int | None) -> bool:
     if pid is None or pid <= 0:
         return False
+    if WINDOWS:
+        return windows_pid_is_alive(pid)
     try:
         os.kill(pid, 0)
     except PermissionError:
@@ -58,6 +80,8 @@ def pid_is_alive(pid: int | None) -> bool:
 
 
 def _ps_field(pid: int, field: str) -> str | None:
+    if WINDOWS:
+        return None
     try:
         completed = subprocess.run(
             ["ps", "-p", str(pid), "-o", f"{field}="],
@@ -73,15 +97,21 @@ def _ps_field(pid: int, field: str) -> str | None:
     return value or None
 
 
-def _process_group_id(pid: int) -> int | None:
+def process_group_id(pid: int) -> int | None:
     try:
         return os.getpgid(pid)
-    except (OSError, PermissionError, ProcessLookupError):
+    except (AttributeError, OSError, PermissionError, ProcessLookupError):
         return None
+
+
+def _process_group_id(pid: int) -> int | None:
+    return process_group_id(pid)
 
 
 def inspect_process_identity(pid: int | None) -> dict[str, object] | None:
     if pid is None or pid <= 0 or not pid_is_alive(pid):
+        return None
+    if WINDOWS:
         return None
     pgid_text = _ps_field(pid, "pgid")
     started_at = _ps_field(pid, "lstart")

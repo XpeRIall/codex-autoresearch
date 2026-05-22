@@ -26,6 +26,13 @@ class AutoresearchExecStateTest(AutoresearchScriptsTestBase):
                     str(tmpdir),
                 )
             )
+            expected_scratch_root = Path(
+                os.environ.get(
+                    "AUTORESEARCH_EXEC_SCRATCH_ROOT",
+                    str(Path(tempfile.gettempdir()) / "codex-autoresearch-exec"),
+                )
+            ).expanduser()
+            self.assertIn(expected_scratch_root.resolve(), scratch_state_path.resolve().parents)
 
             self.run_script(
                 "autoresearch_init_run.py",
@@ -565,7 +572,7 @@ class AutoresearchExecStateTest(AutoresearchScriptsTestBase):
             state = json.loads(scratch_state_path.read_text(encoding="utf-8"))
             self.assertEqual(state["mode"], "exec")
             self.assertEqual(state["config"]["goal"], "Reduce failures")
-            self.assertEqual(state["config"]["execution_policy"], "danger_full_access")
+            self.assertEqual(state["config"]["execution_policy"], "workspace_write")
             self.assertFalse(state.get("stale", False))
 
     def test_exec_init_run_archives_prior_results_and_repo_state(self) -> None:
@@ -773,7 +780,8 @@ class AutoresearchExecStateTest(AutoresearchScriptsTestBase):
             )
             self.assertNotEqual(completed.returncode, 0)
             self.assertIn("Missing JSON file:", completed.stderr)
-            self.assertIn("autoresearch-results/state.json", completed.stderr)
+            self.assertIn("autoresearch-results", completed.stderr)
+            self.assertIn("state.json", completed.stderr)
 
     def test_record_iteration_uses_repo_state_for_absolute_results_path_outside_repo_cwd(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

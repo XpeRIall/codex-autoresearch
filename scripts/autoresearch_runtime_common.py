@@ -31,7 +31,7 @@ from autoresearch_lessons import append_summary_lesson_if_needed, lessons_path_f
 
 
 DEFAULT_RESULTS_PATH = f"{ARTIFACT_DIR_NAME}/{RESULTS_FILE_NAME}"
-DEFAULT_EXECUTION_POLICY = "danger_full_access"
+DEFAULT_EXECUTION_POLICY = "workspace_write"
 EXECUTION_POLICY_CHOICES = ("workspace_write", "danger_full_access")
 DEFAULT_VERIFY_CWD = "workspace_root"
 VERIFY_CWD_CHOICES = ("workspace_root", "primary_repo")

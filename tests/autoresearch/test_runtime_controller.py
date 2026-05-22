@@ -396,7 +396,7 @@ class AutoresearchRuntimeControllerTest(AutoresearchScriptsTestBase):
 
             state = json.loads(self.managed_state_path(tmpdir).read_text(encoding="utf-8"))
             self.assertEqual(state["config"]["session_mode"], "background")
-            self.assertEqual(state["config"]["execution_policy"], "danger_full_access")
+            self.assertEqual(state["config"]["execution_policy"], "workspace_write")
 
             stopped = self.run_script(
                 "autoresearch_runtime_ctl.py",
@@ -500,7 +500,7 @@ class AutoresearchRuntimeControllerTest(AutoresearchScriptsTestBase):
 
             state = json.loads(self.managed_state_path(primary).read_text(encoding="utf-8"))
             self.assertEqual(state["config"]["session_mode"], "background")
-            self.assertEqual(state["config"]["execution_policy"], "danger_full_access")
+            self.assertEqual(state["config"]["execution_policy"], "workspace_write")
 
             stopped = self.run_script(
                 "autoresearch_runtime_ctl.py",
@@ -792,24 +792,24 @@ class AutoresearchRuntimeControllerTest(AutoresearchScriptsTestBase):
                     "wait_for_process_exit",
                     side_effect=[False, False],
                 ),
-                mock.patch.object(autoresearch_runtime_ops.os, "killpg") as killpg,
+                mock.patch.object(autoresearch_runtime_ops, "request_runtime_stop") as stop_request,
             ):
                 stopped = autoresearch_runtime_ops.stop_runtime(args)
 
             self.assertEqual(stopped["status"], "needs_human")
             self.assertEqual(stopped["reason"], "stop_failed")
-            self.assertIn("remained alive after SIGKILL", stopped["error"])
+            self.assertIn("remained alive after forced stop", stopped["error"])
             self.assertEqual(
-                killpg.call_args_list,
+                stop_request.call_args_list,
                 [
-                    mock.call(4242, autoresearch_runtime_ops.signal.SIGTERM),
-                    mock.call(4242, autoresearch_runtime_ops.signal.SIGKILL),
+                    mock.call(4242, 4242, force=False),
+                    mock.call(4242, 4242, force=True),
                 ],
             )
             runtime = json.loads(runtime_path.read_text(encoding="utf-8"))
             self.assertEqual(runtime["status"], "needs_human")
             self.assertEqual(runtime["terminal_reason"], "stop_failed")
-            self.assertIn("remained alive after SIGKILL", runtime["last_error"])
+            self.assertIn("remained alive after forced stop", runtime["last_error"])
 
     def test_runtime_status_reports_stop_failed_even_if_pid_still_alive(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -835,7 +835,7 @@ class AutoresearchRuntimeControllerTest(AutoresearchScriptsTestBase):
                         "last_reason": "",
                         "last_seen_iteration": None,
                         "last_seen_status": "",
-                        "last_error": "Runtime process 4242 remained alive after SIGKILL.",
+                        "last_error": "Runtime process 4242 remained alive after forced stop.",
                         "created_at": "2026-03-21T00:00:00Z",
                         "updated_at": "2026-03-21T00:00:00Z",
                     },
@@ -866,7 +866,7 @@ class AutoresearchRuntimeControllerTest(AutoresearchScriptsTestBase):
             self.assertEqual(status["status"], "needs_human")
             self.assertEqual(status["reason"], "stop_failed")
             self.assertTrue(status["runtime_running"])
-            self.assertIn("remained alive after SIGKILL", status["error"])
+            self.assertIn("remained alive after forced stop", status["error"])
 
     def test_runtime_status_reports_identity_mismatch_for_live_reused_pid(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1111,6 +1111,30 @@ class AutoresearchRuntimeControllerTest(AutoresearchScriptsTestBase):
         self.assertTrue(state["matches"])
         self.assertEqual(state["reason"], "running_identity_unavailable")
 
+    def test_process_group_id_returns_none_when_platform_does_not_support_groups(self) -> None:
+        with mock.patch.object(
+            autoresearch_launch_gate.os,
+            "getpgid",
+            side_effect=AttributeError,
+            create=True,
+        ):
+            self.assertIsNone(autoresearch_launch_gate.process_group_id(4242))
+
+    def test_detached_popen_kwargs_uses_windows_process_group_flag(self) -> None:
+        with mock.patch.object(autoresearch_runtime_ops, "WINDOWS", True):
+            kwargs = autoresearch_runtime_ops.detached_popen_kwargs()
+
+        self.assertEqual(
+            kwargs,
+            {
+                "creationflags": getattr(
+                    autoresearch_runtime_ops.subprocess,
+                    "CREATE_NEW_PROCESS_GROUP",
+                    0x00000200,
+                )
+            },
+        )
+
     def test_runtime_stop_refuses_to_signal_when_live_pid_identity_mismatches(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmpdir = Path(tmp)
@@ -1162,14 +1186,14 @@ class AutoresearchRuntimeControllerTest(AutoresearchScriptsTestBase):
                         "message": "Runtime pid 4242 is alive, but start time changed.",
                     },
                 ),
-                mock.patch.object(autoresearch_runtime_ops.os, "killpg") as killpg,
+                mock.patch.object(autoresearch_runtime_ops, "request_runtime_stop") as stop_request,
             ):
                 stopped = autoresearch_runtime_ops.stop_runtime(args)
 
             self.assertEqual(stopped["status"], "needs_human")
             self.assertEqual(stopped["reason"], "runtime_identity_mismatch")
             self.assertIn("start time changed", stopped["error"])
-            killpg.assert_not_called()
+            stop_request.assert_not_called()
             runtime = json.loads(runtime_path.read_text(encoding="utf-8"))
             self.assertEqual(runtime["status"], "needs_human")
             self.assertEqual(runtime["terminal_reason"], "runtime_identity_mismatch")
@@ -1622,7 +1646,11 @@ class AutoresearchRuntimeControllerTest(AutoresearchScriptsTestBase):
             self.assertIn("-c", codex_args)
             self.assertIn('model_reasoning_effort="medium"', codex_args)
             self.assertIn("--ephemeral", codex_args)
-            self.assertIn("--dangerously-bypass-approvals-and-sandbox", codex_args)
+            self.assertIn("--sandbox", codex_args)
+            self.assertIn("workspace-write", codex_args)
+            self.assertIn("--add-dir", codex_args)
+            self.assertIn(str(tmpdir), codex_args)
+            self.assertNotIn("--dangerously-bypass-approvals-and-sandbox", codex_args)
             self.assertNotIn("--full-auto", codex_args)
             self.assertEqual(
                 Path(sqlite_home_path.read_text(encoding="utf-8")).resolve(),
